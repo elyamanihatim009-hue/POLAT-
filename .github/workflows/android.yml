@@ -1,0 +1,37 @@
+name: POLAT Android Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract POLAT
+        run: |
+          mkdir source
+          unzip -q POLAT_PhoneUpload_0.5.0.zip -d source
+
+      - name: Build Android APK
+        working-directory: source
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: POLAT-debug-apk
+          path: source/app/build/outputs/apk/debug/*.apk
