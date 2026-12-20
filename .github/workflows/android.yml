@@ -1,53 +1,59 @@
-name: POLAT Android Build
-
+name: Build POLAT Android APK
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Extract the exact POLAT source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="POLAT_0.3.0_FIXED_v2.zip"
+          test -f "$ARCHIVE" || { echo "Missing $ARCHIVE in repository root"; exit 1; }
+          mkdir -p extracted
+          unzip -q "$ARCHIVE" -d extracted
+          PROJECT_DIR="$(find extracted -type f -name settings.gradle -printf '%h\n' | head -n 1)"
+          test -n "$PROJECT_DIR" || { echo "settings.gradle not found in archive"; exit 1; }
+          test -f "$PROJECT_DIR/app/build.gradle" || { echo "Android app/build.gradle not found"; exit 1; }
+          echo "POLAT_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using project: $PROJECT_DIR"
+
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract POLAT archive
-        run: |
-          mkdir -p source
-           unzip -q POLAT_0.3.0_FIXED.zip -d source
-
-      - name: Find Android project
-        run: |
-          PROJECT_FILE=$(find source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: Android Gradle project not found"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build Android APK
-        run: |
-          gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+      - name: Build debug APK
+        run: gradle --no-daemon -p "$POLAT_PROJECT_DIR" assembleDebug
 
-      - name: Upload APK
+      - name: Verify APK and application ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$POLAT_PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || { echo "APK missing or empty"; exit 1; }
+          unzip -t "$APK" >/dev/null
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging "$APK" | grep -F "package: name='org.polat.v030'"
+          ls -lh "$APK"
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: POLAT-debug-apk
-          path: source/**/app/build/outputs/apk/debug/*.apk
+          name: POLAT-0.3.0-verified-apk
+          path: ${{ env.POLAT_PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
