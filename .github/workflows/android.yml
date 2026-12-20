@@ -22,7 +22,7 @@ jobs:
       - name: Extract POLAT archive
         run: |
           mkdir -p source
-          unzip -q POLAT_PhoneUpload_0.5.0.zip -d source
+          unzip -q POLAT_0.3.0_UI_Development.zip -d source
 
       - name: Find Android project
         run: |
